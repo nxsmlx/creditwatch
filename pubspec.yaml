@@ -1,0 +1,67 @@
+name: ai_pulse
+description: "AI Pulse – Token & Quota Monitor. Unified dashboard for AI API credits, quotas, rate limits and reset timers. Zero-backend, 100% local."
+publish_to: 'none'
+version: 1.1.0+6
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.38.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^2.6.1
+
+  # Networking & JSON mapping
+  dio: ^5.11.1
+  json_path: ^0.9.0
+
+  # Storage
+  flutter_secure_storage: ^11.2.0
+  sqflite: ^2.4.2
+  path: ^1.9.1
+
+  # Background + notifications + home widget
+  workmanager: ^0.10.10
+  flutter_local_notifications: ^22.3.3
+  home_widget: ^0.10.0
+
+  # Utilities
+  uuid: ^4.6.0
+  intl: ^0.20.2
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
+  file_picker: ^13.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # Bundled (SIL OFL): no Google Fonts requests at runtime.
+  fonts:
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-w400.ttf
+        - asset: assets/fonts/JetBrainsMono-w500.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-w700.ttf
+          weight: 700
+        - asset: assets/fonts/JetBrainsMono-w800.ttf
+          weight: 800
+    - family: SpaceGrotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk-w400.ttf
+        - asset: assets/fonts/SpaceGrotesk-w500.ttf
+          weight: 500
+        - asset: assets/fonts/SpaceGrotesk-w700.ttf
+          weight: 700
+
+# path_provider_android >=2.3 pulls in `jni`, which needs a native CMake/NDK
+# build. 2.2.x is pure-Java and functionally identical for this app.
+dependency_overrides:
+  path_provider_android: 2.2.23

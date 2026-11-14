@@ -1,0 +1,3 @@
+# Authors
+
+- **Nazz** — project author
