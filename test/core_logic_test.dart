@@ -1,5 +1,6 @@
 import 'package:ai_pulse/core/currency/currency_service.dart';
 import 'package:ai_pulse/core/network/header_parser.dart';
+import 'package:ai_pulse/core/units/value_scale.dart';
 import 'package:ai_pulse/data/models/api_profile_model.dart';
 import 'package:ai_pulse/data/repositories/usage_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -437,6 +438,162 @@ void main() {
       expect(back.balanceAnchor?.usd, 12.5);
       expect(back.balanceAnchor?.at, DateTime.utc(2026, 11));
       expect(back.copyWith(clearBalanceAnchor: true).balanceAnchor, isNull);
+    });
+  });
+
+  group('Amount scale (micro-units, cents)', () {
+    // Real response from a USDC-billed router (amounts in micro-USDC).
+    const microUsdc = {
+      'currency': 'USDC',
+      'network': 'solana-mainnet-beta',
+      'decimals': 6,
+      'deposited_micro_usdc': 0,
+      'spent_micro_usdc': 2497369,
+      'reserved_micro_usdc': 0,
+      'refunded_micro_usdc': 0,
+      'stripe_credit_micro': 2497369,
+      'promotional_credit_micro': 0,
+      'available_micro_usdc': 0,
+    };
+    const result = ConnectionTestResult(
+      statusCode: 200,
+      latencyMs: 597,
+      rawBody: '',
+      headers: {},
+      json: microUsdc,
+    );
+    ApiProviderProfile profileWith(JsonMapping mapping) => ApiProviderProfile(
+      id: 'u',
+      name: 'USDC router',
+      providerType: ProviderType.customBaseUrl,
+      jsonMapping: mapping,
+    );
+    const paths = JsonMapping(
+      usedPath: r'$.spent_micro_usdc',
+      limitPath:
+          r"$['deposited_micro_usdc','stripe_credit_micro','promotional_credit_micro']",
+      balancePath: r'$.available_micro_usdc',
+    );
+
+    test('decimals read from the response turn micro-USDC into USD', () {
+      final snap = UsageRepository().snapshotFromResponse(
+        profileWith(paths.copyWith(decimalsPath: r'$.decimals')),
+        result,
+      );
+      expect(snap.usedValue, closeTo(2.497369, 1e-12));
+      expect(snap.limitValue, closeTo(2.497369, 1e-12)); // summed union
+      expect(snap.balanceValue, 0);
+      expect(snap.unit, UsageUnit.usd);
+      expect(snap.status, SnapshotStatus.exhausted);
+    });
+
+    test('a fixed scale works without a decimals field', () {
+      final snap = UsageRepository().snapshotFromResponse(
+        profileWith(
+          const JsonMapping(usedPath: r'$.spent_micro_usdc', decimals: 6),
+        ),
+        result,
+      );
+      expect(snap.usedValue, closeTo(2.497369, 1e-12));
+    });
+
+    test(
+      'a missing or invalid decimals field falls back to the fixed scale',
+      () {
+        const mapping = JsonMapping(decimals: 2, decimalsPath: r'$.missing');
+        expect(UsageRepository.effectiveDecimals(mapping, microUsdc), 2);
+        expect(
+          UsageRepository.effectiveDecimals(
+            const JsonMapping(decimalsPath: r'$.currency'),
+            microUsdc,
+          ),
+          0,
+        );
+        expect(
+          UsageRepository.effectiveDecimals(
+            const JsonMapping(decimalsPath: r'$.d'),
+            {'d': 6.5},
+          ),
+          0,
+        );
+      },
+    );
+
+    test('unscaled mapping keeps raw values (backward compatible)', () {
+      final snap = UsageRepository().snapshotFromResponse(
+        profileWith(const JsonMapping(usedPath: r'$.spent_micro_usdc')),
+        result,
+      );
+      expect(snap.usedValue, 2497369);
+    });
+
+    test('a typed budget is never scaled', () {
+      final snap = UsageRepository().snapshotFromResponse(
+        profileWith(
+          const JsonMapping(
+            usedPath: r'$.spent_micro_usdc',
+            limitPath: '50',
+            decimals: 6,
+          ),
+        ),
+        result,
+      );
+      expect(snap.limitValue, 50);
+      expect(snap.usedValue, closeTo(2.497369, 1e-12));
+      expect(snap.usageRatio, closeTo(2.497369 / 50, 1e-12));
+    });
+
+    test(
+      'mapping scale survives JSON round-trip; old backups default to 0',
+      () {
+        final profile = profileWith(
+          paths.copyWith(decimals: 6, decimalsPath: r'$.decimals'),
+        );
+        final back = ApiProviderProfile.decode(profile.encode());
+        expect(back.jsonMapping.decimals, 6);
+        expect(back.jsonMapping.decimalsPath, r'$.decimals');
+        final legacy = JsonMapping.fromJson({'usedPath': r'$.used'});
+        expect(legacy.decimals, 0);
+        expect(legacy.decimalsPath, '');
+        expect(legacy.isScaled, isFalse);
+        expect(JsonMapping.fromJson({'decimals': 99}).decimals, 0);
+      },
+    );
+
+    test('suggests the decimals field when the response reports one', () {
+      final suggestion = ValueScale.suggest(microUsdc);
+      expect(suggestion?.decimals, 6);
+      expect(suggestion?.path, r"$['decimals']");
+      expect(
+        UsageRepository.effectiveDecimals(
+          JsonMapping(decimalsPath: suggestion!.path!),
+          microUsdc,
+        ),
+        6,
+      );
+    });
+
+    test('suggests a scale from field names, whole words only', () {
+      expect(ValueScale.decimalsFromName('costMicros'), 6);
+      expect(ValueScale.decimalsFromName(r'$.spent_micro_usdc'), 6);
+      expect(ValueScale.decimalsFromName('amount_cents'), 2);
+      expect(ValueScale.decimalsFromName('percent_used'), isNull);
+      expect(ValueScale.decimalsFromName('microphone'), isNull);
+      expect(
+        ValueScale.suggest({
+          'usage': {'total_cents': 1250},
+          'percent': 40,
+        })?.decimals,
+        2,
+      );
+      expect(
+        ValueScale.suggest(
+          {'cost_cents': 1, 'spent_micros': 2},
+          mappedPaths: [r'$.spent_micros'],
+        )?.decimals,
+        6,
+      );
+      expect(ValueScale.suggest({'used': 4.2, 'limit': 10}), isNull);
     });
   });
 }

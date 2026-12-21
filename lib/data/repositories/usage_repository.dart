@@ -8,6 +8,7 @@ import '../../core/currency/currency_service.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/network/header_parser.dart';
 import '../../core/storage/secure_storage_service.dart';
+import '../../core/units/value_scale.dart';
 import '../models/api_profile_model.dart';
 import '../storage/profile_database.dart';
 
@@ -223,13 +224,15 @@ class UsageRepository {
   }) {
     final json = result.json;
     final mapping = profile.jsonMapping;
-    final used = readNumber(json, mapping.usedPath);
+    // Minor units (cents, micro-USDC, …) → whole units. See [JsonMapping.decimals].
+    final divisor = ValueScale.divisor(effectiveDecimals(mapping, json));
+    final used = readScaledNumber(json, mapping.usedPath, divisor);
     // A fixed budget may be typed as `50`, `$50` or `RM200` (stored as USD).
     final limit = _effectiveUnit(profile) == UsageUnit.usd
         ? CurrencyService.parseBudgetUsd(mapping.limitPath, usdToMyr) ??
-              readNumber(json, mapping.limitPath)
-        : readNumber(json, mapping.limitPath);
-    var balance = readNumber(json, mapping.balancePath);
+              readScaledNumber(json, mapping.limitPath, divisor)
+        : readScaledNumber(json, mapping.limitPath, divisor);
+    var balance = readScaledNumber(json, mapping.balancePath, divisor);
     final mappedReset = readDate(json, mapping.resetTimestampPath);
 
     // DeepSeek: {"is_available":true,"balance_infos":[{"currency":"CNY",
@@ -575,6 +578,27 @@ class UsageRepository {
       if (number != null) total = (total ?? 0) + number;
     }
     return total;
+  }
+
+  /// Decimals in effect for [json]: the whole number at
+  /// [JsonMapping.decimalsPath] when it resolves, else [JsonMapping.decimals].
+  static int effectiveDecimals(JsonMapping mapping, Object? json) {
+    final path = mapping.decimalsPath.trim();
+    if (path.isNotEmpty) {
+      final reported = ValueScale.parseDecimals(readValue(json, path));
+      if (reported != null) return reported;
+    }
+    return ValueScale.isValid(mapping.decimals) ? mapping.decimals : 0;
+  }
+
+  /// [readNumber] for amounts: values read through JSONPath are divided by
+  /// [divisor]; a plain number (a self-set budget like `50`) is not scaled.
+  static double? readScaledNumber(Object? json, String path, double divisor) {
+    final raw = readNumber(json, path);
+    if (raw == null || divisor == 1 || double.tryParse(path.trim()) != null) {
+      return raw;
+    }
+    return raw / divisor;
   }
 
   static double? _toNumber(Object? value) {

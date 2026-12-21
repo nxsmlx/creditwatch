@@ -35,6 +35,8 @@ class _AddEndpointScreenState extends ConsumerState<AddEndpointScreen> {
   final _limitPath = TextEditingController();
   final _balancePath = TextEditingController();
   final _resetPath = TextEditingController();
+  final _decimalsPath = TextEditingController();
+  int _decimals = 0;
   final _dailyReset = TextEditingController();
   final _rollingHours = TextEditingController();
   final _balance = TextEditingController();
@@ -99,6 +101,8 @@ class _AddEndpointScreenState extends ConsumerState<AddEndpointScreen> {
     _limitPath.text = profile.jsonMapping.limitPath;
     _balancePath.text = profile.jsonMapping.balancePath;
     _resetPath.text = profile.jsonMapping.resetTimestampPath;
+    _decimals = profile.jsonMapping.decimals;
+    _decimalsPath.text = profile.jsonMapping.decimalsPath;
     _dailyReset.text = profile.resetConfig.dailyResetTimeUtc;
     _rollingHours.text = profile.resetConfig.rollingHours.toString();
     _anchor = profile.balanceAnchor;
@@ -119,6 +123,7 @@ class _AddEndpointScreenState extends ConsumerState<AddEndpointScreen> {
       _limitPath,
       _balancePath,
       _resetPath,
+      _decimalsPath,
       _dailyReset,
       _rollingHours,
       _balance,
@@ -345,6 +350,20 @@ class _AddEndpointScreenState extends ConsumerState<AddEndpointScreen> {
                 label: Text(_testing ? 'Testing…' : 'Test Connection'),
               ),
               if (_testResult != null) ..._buildTestResult(),
+              const SizedBox(height: 18),
+              JsonMapperPreview(
+                response: _testResult?.json,
+                tested: _testResult != null,
+                usedController: _usedPath,
+                limitController: _limitPath,
+                balanceController: _balancePath,
+                resetController: _resetPath,
+                decimalsPathController: _decimalsPath,
+                decimals: _decimals,
+                onDecimalsChanged: (value) => setState(() => _decimals = value),
+                onChanged: () => setState(() {}),
+              ),
+              if (_testResult != null) ..._buildResponseHeaders(),
             ],
             if (_isOpenAiCosts) ..._buildBalanceSection(),
             const SizedBox(height: 24),
@@ -442,15 +461,12 @@ class _AddEndpointScreenState extends ConsumerState<AddEndpointScreen> {
       ),
       const SizedBox(height: 8),
       RawJsonPreview(raw: result.rawBody),
-      const SizedBox(height: 18),
-      JsonMapperPreview(
-        response: result.json,
-        usedController: _usedPath,
-        limitController: _limitPath,
-        balanceController: _balancePath,
-        resetController: _resetPath,
-        onChanged: () => setState(() {}),
-      ),
+    ];
+  }
+
+  List<Widget> _buildResponseHeaders() {
+    final result = _testResult!;
+    return [
       if (result.flattenedHeaders.isNotEmpty) ...[
         const SizedBox(height: 18),
         ExpansionTile(
@@ -641,6 +657,8 @@ class _AddEndpointScreenState extends ConsumerState<AddEndpointScreen> {
         limitPath: _limitPath.text.trim(),
         balancePath: _balancePath.text.trim(),
         resetTimestampPath: _resetPath.text.trim(),
+        decimals: _decimals,
+        decimalsPath: _decimalsPath.text.trim(),
       ),
       lastSnapshot: (existing?.lastSnapshot ?? const UsageSnapshot()).copyWith(
         unit: _unit,

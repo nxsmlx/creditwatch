@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../core/units/value_scale.dart';
+
 enum ProviderType {
   openaiOfficial,
   anthropic,
@@ -27,6 +29,8 @@ class JsonMapping {
     this.limitPath = '',
     this.balancePath = '',
     this.resetTimestampPath = '',
+    this.decimals = 0,
+    this.decimalsPath = '',
   });
 
   final String usedPath;
@@ -34,36 +38,59 @@ class JsonMapping {
   final String balancePath;
   final String resetTimestampPath;
 
+  /// Amounts read through JSONPath are divided by 10^[decimals]:
+  /// 0 = as returned, 2 = cents, 6 = micro-units (e.g. `spent_micro_usdc`).
+  /// Fixed budgets typed into Total Limit (`50`, `RM200`) are never scaled.
+  final int decimals;
+
+  /// Optional JSONPath to a decimals field in the response (e.g.
+  /// `$.decimals`). When it resolves to a whole number 0–18 it overrides
+  /// [decimals], so the scale follows the provider automatically.
+  final String decimalsPath;
+
   bool get isEmpty =>
       usedPath.isEmpty &&
       limitPath.isEmpty &&
       balancePath.isEmpty &&
       resetTimestampPath.isEmpty;
 
+  bool get isScaled => decimals != 0 || decimalsPath.trim().isNotEmpty;
+
   Map<String, dynamic> toJson() => {
     'usedPath': usedPath,
     'limitPath': limitPath,
     'balancePath': balancePath,
     'resetTimestampPath': resetTimestampPath,
+    'decimals': decimals,
+    'decimalsPath': decimalsPath,
   };
 
-  factory JsonMapping.fromJson(Map<String, dynamic> json) => JsonMapping(
-    usedPath: json['usedPath'] as String? ?? '',
-    limitPath: json['limitPath'] as String? ?? '',
-    balancePath: json['balancePath'] as String? ?? '',
-    resetTimestampPath: json['resetTimestampPath'] as String? ?? '',
-  );
+  factory JsonMapping.fromJson(Map<String, dynamic> json) {
+    final decimals = (json['decimals'] as num?)?.toInt() ?? 0;
+    return JsonMapping(
+      usedPath: json['usedPath'] as String? ?? '',
+      limitPath: json['limitPath'] as String? ?? '',
+      balancePath: json['balancePath'] as String? ?? '',
+      resetTimestampPath: json['resetTimestampPath'] as String? ?? '',
+      decimals: ValueScale.isValid(decimals) ? decimals : 0,
+      decimalsPath: json['decimalsPath'] as String? ?? '',
+    );
+  }
 
   JsonMapping copyWith({
     String? usedPath,
     String? limitPath,
     String? balancePath,
     String? resetTimestampPath,
+    int? decimals,
+    String? decimalsPath,
   }) => JsonMapping(
     usedPath: usedPath ?? this.usedPath,
     limitPath: limitPath ?? this.limitPath,
     balancePath: balancePath ?? this.balancePath,
     resetTimestampPath: resetTimestampPath ?? this.resetTimestampPath,
+    decimals: decimals ?? this.decimals,
+    decimalsPath: decimalsPath ?? this.decimalsPath,
   );
 }
 
