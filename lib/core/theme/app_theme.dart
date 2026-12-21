@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../config/usage_thresholds.dart';
+
 /// CREDITWATCH — terminal / ops-console palette from the approved design.
 class AppTheme {
   AppTheme._();
@@ -26,8 +28,8 @@ class AppTheme {
   static Color remainingColor(double? remaining, {bool error = false}) {
     if (error) return danger;
     if (remaining == null) return secondary;
-    if (remaining <= .15) return danger;
-    if (remaining <= .40) return warning;
+    if (remaining <= UsageThresholds.remainingDanger) return danger;
+    if (remaining <= UsageThresholds.remainingWarning) return warning;
     return accent;
   }
 

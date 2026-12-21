@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:home_widget/home_widget.dart';
+import 'package:intl/intl.dart';
 
 import '../core/currency/currency_service.dart';
 import '../data/models/api_profile_model.dart';
@@ -21,7 +22,11 @@ class HomeWidgetService {
       return {
         'name': profile.name,
         'ratio': ratio,
-        'metric': _metric(snapshot, currency),
+        'metric': _metric(
+          snapshot,
+          currency,
+          balanceFirst: profile.isBalanceFirst,
+        ),
         'status': snapshot.status.name,
         'resetAt': snapshot.nextResetAt?.toUtc().toIso8601String(),
       };
@@ -36,9 +41,18 @@ class HomeWidgetService {
     );
   }
 
-  String _metric(UsageSnapshot snapshot, CurrencySettings currency) {
+  String _metric(
+    UsageSnapshot snapshot,
+    CurrencySettings currency, {
+    required bool balanceFirst,
+  }) {
     final money = snapshot.unit == UsageUnit.usd;
-    String fmt(double v) => money ? currency.format(v) : v.toStringAsFixed(0);
+    String fmt(double v) => money
+        ? currency.format(v)
+        : NumberFormat('#,##0.##').format(v);
+    if (balanceFirst && snapshot.balanceValue != null) {
+      return 'Balance ${fmt(snapshot.balanceValue!)}';
+    }
     if (snapshot.usedValue != null) {
       final limit = snapshot.limitValue == null
           ? '—'

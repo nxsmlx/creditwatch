@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../core/config/usage_thresholds.dart';
 import '../data/models/api_profile_model.dart';
 import '../data/storage/profile_database.dart';
 
@@ -54,23 +55,25 @@ class NotificationService {
     var warn95 = after.threshold95Notified;
 
     if (ratio != null) {
-      if (ratio < .75 && (warn80 || warn95)) {
+      if (ratio < UsageThresholds.alertRearm && (warn80 || warn95)) {
         // Rearm only after usage genuinely falls below the threshold band.
         warn80 = false;
         warn95 = false;
-      } else if (ratio >= .95 && !warn95) {
+      } else if (ratio >= UsageThresholds.alertCritical && !warn95) {
         await _showQuota(
           after,
           'Quota almost exhausted',
-          '${after.name}: ${(ratio * 100).toStringAsFixed(1)}% used (95% threshold).',
+          '${after.name}: ${(ratio * 100).toStringAsFixed(1)}% used '
+              '(${UsageThresholds.alertCriticalLabel} threshold).',
         );
         warn80 = true;
         warn95 = true;
-      } else if (ratio >= .80 && !warn80) {
+      } else if (ratio >= UsageThresholds.alertHigh && !warn80) {
         await _showQuota(
           after,
           'High quota usage',
-          '${after.name}: ${(ratio * 100).toStringAsFixed(1)}% used (80% threshold).',
+          '${after.name}: ${(ratio * 100).toStringAsFixed(1)}% used '
+              '(${UsageThresholds.alertHighLabel} threshold).',
         );
         warn80 = true;
       }

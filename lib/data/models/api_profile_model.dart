@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../core/config/usage_thresholds.dart';
 import '../../core/units/value_scale.dart';
 
 enum ProviderType {
@@ -183,8 +184,12 @@ class UsageSnapshot {
   SnapshotStatus statusForRatio({double? ratio}) {
     final value = ratio ?? usageRatio;
     if (status == SnapshotStatus.error) return status;
-    if (value != null && value >= 0.95) return SnapshotStatus.exhausted;
-    if (value != null && value >= 0.60) return SnapshotStatus.warning;
+    if (value != null && value >= UsageThresholds.exhausted) {
+      return SnapshotStatus.exhausted;
+    }
+    if (value != null && value >= UsageThresholds.warning) {
+      return SnapshotStatus.warning;
+    }
     if (balanceValue != null && balanceValue! <= 0) {
       return SnapshotStatus.exhausted;
     }
@@ -289,6 +294,14 @@ class ApiProviderProfile {
 
   /// Manually entered starting balance (OpenAI estimated-balance mode).
   final BalanceAnchor? balanceAnchor;
+
+  /// True when the provider bills from a prepaid balance, so Balance is the
+  /// primary metric to show instead of used/limit.
+  bool get isBalanceFirst =>
+      balanceAnchor != null ||
+      providerType == ProviderType.deepSeek ||
+      (providerType == ProviderType.xai &&
+          usageEndpoint.contains('/prepaid/balance'));
 
   /// Final request URL with date placeholders expanded (see [expandPlaceholders]).
   String get requestUrl => expandPlaceholders(

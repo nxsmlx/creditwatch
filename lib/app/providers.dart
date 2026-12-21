@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/currency/currency_service.dart';
 import '../data/models/api_profile_model.dart';
@@ -8,10 +10,16 @@ import '../services/audit_log_service.dart';
 import '../services/background_sync_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
+import '../services/update_service.dart';
 
 final usageRepositoryProvider = Provider<UsageRepository>(
   (ref) => UsageRepository(),
 );
+
+final appVersionProvider = FutureProvider<String>((ref) async {
+  final info = await PackageInfo.fromPlatform();
+  return 'v${info.version}+${info.buildNumber}';
+});
 
 final profilesProvider =
     AsyncNotifierProvider<Profiles, List<ApiProviderProfile>>(Profiles.new);
@@ -41,11 +49,7 @@ class Profiles extends AsyncNotifier<List<ApiProviderProfile>> {
           at: s.updatedAt,
         );
       } else {
-        final value = s.balanceValue ?? s.usedValue;
-        final metric = value == null
-            ? 'no usage metric'
-            : '${s.balanceValue != null ? 'balance' : 'used'} '
-                  '\$${value.toStringAsFixed(2)}';
+        final metric = formatSnapshotMetric(s);
         await AuditLogService.instance.add(
           '${p.name} · $metric$latency · ${s.status.name}',
           level: s.status == SnapshotStatus.exhausted
@@ -57,9 +61,26 @@ class Profiles extends AsyncNotifier<List<ApiProviderProfile>> {
     }
   }
 
+  /// Formats a snapshot metric in its own unit for the audit log.
+  static String formatSnapshotMetric(UsageSnapshot s) {
+    final value = s.balanceValue ?? s.usedValue;
+    if (value == null) return 'no usage metric';
+    final label = s.balanceValue != null ? 'balance' : 'used';
+    return switch (s.unit) {
+      UsageUnit.usd => '$label \$${value.toStringAsFixed(2)}',
+      UsageUnit.credits => '$label ${NumberFormat('#,##0.##').format(value)} credits',
+      UsageUnit.tokens => '$label ${NumberFormat('#,##0.##').format(value)} tokens',
+      UsageUnit.messages =>
+        '$label ${NumberFormat('#,##0.##').format(value)} messages',
+      UsageUnit.requests =>
+        '$label ${NumberFormat('#,##0.##').format(value)} requests',
+    };
+  }
+
   Future<void> refreshAll() async {
     final previous = state.value ?? await future;
-    state = const AsyncLoading();
+    // Keep the current profiles visible while refreshing (pull-to-refresh
+    // shows its own progress indicator).
     try {
       final refreshed = await ref
           .read(usageRepositoryProvider)
@@ -76,7 +97,14 @@ class Profiles extends AsyncNotifier<List<ApiProviderProfile>> {
       await const HomeWidgetService().update(latest);
       state = AsyncData(latest);
     } catch (error, stackTrace) {
-      state = AsyncError(error, stackTrace);
+      if (previous.isEmpty) {
+        state = AsyncError(error, stackTrace);
+      } else {
+        await AuditLogService.instance.add(
+          'Refresh failed · ${error.toString().split('\n').first}',
+          level: AuditLevel.error,
+        );
+      }
     }
   }
 
@@ -168,5 +196,68 @@ class CurrencyNotifier extends AsyncNotifier<CurrencySettings> {
     state = AsyncData(
       await const CurrencyService().refreshIfStale(force: true),
     );
+  }
+}
+
+/// In-app update state backed by GitHub Releases.
+final updateServiceProvider = Provider<UpdateService>(
+  (ref) => UpdateService.instance,
+);
+
+final appUpdateProvider = AsyncNotifierProvider<AppUpdate, UpdateState>(
+  AppUpdate.new,
+);
+
+class AppUpdate extends AsyncNotifier<UpdateState> {
+  static String describeError(Object error) {
+    if (error is UpdateException) return error.message;
+    return error.toString().replaceFirst(RegExp(r'^(Exception|Error): '), '');
+  }
+
+  @override
+  Future<UpdateState> build() async {
+    final service = ref.read(updateServiceProvider);
+    final cached = await service.loadState();
+    if (service.isCheckDue(cached.lastCheck)) {
+      Future.microtask(_backgroundCheck);
+    }
+    return cached;
+  }
+
+  Future<void> _backgroundCheck() async {
+    final service = ref.read(updateServiceProvider);
+    final before = state.value;
+    if (before == null) return;
+    state = AsyncData(before.copyWith(checking: true, clearError: true));
+    try {
+      await service.check();
+      state = AsyncData(await service.loadState());
+    } catch (error) {
+      state = AsyncData(
+        before.copyWith(checking: false, error: describeError(error)),
+      );
+    }
+  }
+
+  Future<void> checkNow() async {
+    final service = ref.read(updateServiceProvider);
+    final previous = state.value ?? await service.loadState();
+    state = AsyncData(previous.copyWith(checking: true, clearError: true));
+    try {
+      await service.check(force: true);
+      state = AsyncData(await service.loadState());
+    } catch (error) {
+      state = AsyncData(
+        previous.copyWith(checking: false, error: describeError(error)),
+      );
+    }
+  }
+
+  Future<void> dismiss() async {
+    final current = state.value;
+    final tag = current?.latest?.tag;
+    if (current == null || tag == null) return;
+    await ref.read(updateServiceProvider).dismiss(tag);
+    state = AsyncData(current.copyWith(dismissedTag: tag));
   }
 }

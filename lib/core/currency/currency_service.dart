@@ -27,8 +27,15 @@ class CurrencySettings {
   double convert(double usd) => isMyr ? usd * usdToMyr : usd;
 
   /// Formats a USD amount in the display currency, e.g. `RM4.41`.
-  String format(double usd) =>
-      '$symbol${NumberFormat('#,##0.00').format(convert(usd))}';
+  /// Non-zero values below 0.01 show up to 6 decimals instead of `0.00`.
+  String format(double usd) {
+    final value = convert(usd);
+    final abs = value.abs();
+    if (abs > 0 && abs < 0.01) {
+      return '$symbol${NumberFormat('0.######').format(value)}';
+    }
+    return '$symbol${NumberFormat('#,##0.00').format(value)}';
+  }
 }
 
 class CurrencyService {

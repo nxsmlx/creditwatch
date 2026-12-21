@@ -40,12 +40,6 @@ class _ProviderUsageCardState extends ConsumerState<ProviderUsageCard> {
     });
   }
 
-  static bool _balanceFirst(ApiProviderProfile p) =>
-      p.balanceAnchor != null ||
-      p.providerType == ProviderType.deepSeek ||
-      (p.providerType == ProviderType.xai &&
-          p.usageEndpoint.contains('/prepaid/balance'));
-
   @override
   void dispose() {
     _timer?.cancel();
@@ -124,7 +118,7 @@ class _ProviderUsageCardState extends ConsumerState<ProviderUsageCard> {
                 child: _MetricText(
                   snapshot: snapshot,
                   estimated: profile.balanceAnchor != null,
-                  balanceFirst: _balanceFirst(profile),
+                  balanceFirst: profile.isBalanceFirst,
                   currency:
                       ref.watch(currencyProvider).value ??
                       const CurrencySettings(),

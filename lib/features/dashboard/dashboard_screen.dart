@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/pulse_panel.dart';
 import '../../data/models/api_profile_model.dart';
 import '../add_endpoint/add_endpoint_screen.dart';
+import '../update/update_banner.dart';
 import 'widgets/credit_hero.dart';
 import 'widgets/provider_usage_card.dart';
 
@@ -47,6 +48,7 @@ class DashboardScreen extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.zero,
             children: [
+              const UpdateBanner(),
               if (hasValues)
                 CreditHero(profiles: items, currency: currency)
               else

@@ -14,6 +14,8 @@ import '../../core/theme/app_theme.dart';
 import '../../data/models/api_profile_model.dart';
 import '../../data/storage/profile_database.dart';
 import '../../services/notification_service.dart';
+import '../update/update_settings_tile.dart';
+import '../update/update_sheet.dart';
 
 class BackupRestoreScreen extends ConsumerStatefulWidget {
   const BackupRestoreScreen({super.key, this.embedded = false});
@@ -33,6 +35,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   Widget build(BuildContext context) {
     final interval = ref.watch(syncIntervalProvider);
     final currency = ref.watch(currencyProvider).value;
+    final version = ref.watch(appVersionProvider).valueOrNull;
+    final update = ref.watch(appUpdateProvider).valueOrNull;
     final content = ListView(
       padding: EdgeInsets.fromLTRB(0, widget.embedded ? 8 : 16, 0, 16),
       children: [
@@ -175,6 +179,18 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           ),
         ),
         const SizedBox(height: 22),
+        const _SectionHeader(title: 'App'),
+        Card(
+          child: UpdateSettingsTile(
+            state: update,
+            onCheck: () => ref.read(appUpdateProvider.notifier).checkNow(),
+            onUpdate: () {
+              final release = update?.latest;
+              if (release != null) showUpdateSheet(context, ref, release);
+            },
+          ),
+        ),
+        const SizedBox(height: 22),
         const _SectionHeader(title: 'Privacy'),
         const Card(
           child: Padding(
@@ -194,7 +210,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 ),
                 SizedBox(height: 10),
                 Text(
-                  'CREDITWATCH has no server and no analytics. Requests go directly from this device to the provider URL you configure. Profiles and history are stored locally in SQLite; API keys use Android Keystore-backed encrypted storage.',
+                  'CREDITWATCH has no server and no analytics. Requests go directly from this device to the provider URL you configure. Profiles and history are stored locally in SQLite; API keys use Android Keystore-backed encrypted storage. The only other requests are a version check to api.github.com and the APK download from GitHub when you update; no profile data or keys are sent.',
                   style: TextStyle(
                     color: AppTheme.muted,
                     height: 1.5,
@@ -206,10 +222,14 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        const Text(
-          'CREDITWATCH 1.0.4 · Android 8.0+\nWeb subscription presets are manual rolling timers, not official subscription API clients.',
+        Text(
+          'CREDITWATCH${version == null ? '' : ' $version'} · Android 8.0+\nWeb subscription presets are manual rolling timers, not official subscription API clients.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppTheme.muted, fontSize: 11, height: 1.5),
+          style: const TextStyle(
+            color: AppTheme.muted,
+            fontSize: 11,
+            height: 1.5,
+          ),
         ),
       ],
     );
@@ -234,14 +254,14 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       'profiles': profiles.map((profile) => profile.toJson()).toList(),
     };
     final directory = await getTemporaryDirectory();
-    final file = File(p.join(directory.path, 'ai-pulse-backup.json'));
+    final file = File(p.join(directory.path, 'creditwatch-backup.json'));
     await file.writeAsString(
       const JsonEncoder.withIndent('  ').convert(backup),
     );
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'application/json')],
-        subject: 'AI Pulse backup',
+        subject: 'CREDITWATCH backup',
         text: 'CREDITWATCH profiles backup (API keys not included).',
       ),
     );
@@ -249,7 +269,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
   Future<void> _restoreBackup() async {
     final files = await FilePicker.pickFiles(
-      dialogTitle: 'Choose AI Pulse backup',
+      dialogTitle: 'Choose CREDITWATCH backup',
       type: FileType.custom,
       allowedExtensions: ['json'],
     );

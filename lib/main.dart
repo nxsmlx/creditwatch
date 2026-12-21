@@ -7,6 +7,7 @@ import 'data/storage/profile_database.dart';
 import 'features/shell/app_shell.dart';
 import 'services/background_sync_service.dart';
 import 'services/notification_service.dart';
+import 'services/update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +30,7 @@ Future<void> main() async {
   await const BackgroundSyncService().schedule(
     int.tryParse(configured ?? '') == 60 ? 60 : 30,
   );
+  await UpdateService.instance.cleanup();
   runApp(const ProviderScope(child: AiPulseApp()));
 }
 

@@ -16,6 +16,7 @@
 # If the GitHub CLI (`gh`) is installed and logged in, it can also set the
 # repository secrets for you.
 set -euo pipefail
+umask 077
 
 out="${1:-}"
 if [ -z "$out" ]; then
@@ -37,7 +38,11 @@ if [ -e "$jks" ]; then
 fi
 
 # 32 random alphanumeric characters.
-password="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+password="$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-32)"
+if [ "${#password}" -ne 32 ]; then
+  echo "Failed to generate a 32-character password." >&2
+  exit 1
+fi
 
 keytool -genkeypair \
   -keystore "$jks" -storetype PKCS12 \
@@ -45,7 +50,6 @@ keytool -genkeypair \
   -storepass "$password" -keypass "$password" \
   -dname "CN=CREDITWATCH" >/dev/null
 
-umask 077
 cat >"$props" <<EOF
 storeFile=$(basename "$jks")
 storePassword=$password

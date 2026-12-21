@@ -69,7 +69,7 @@ android {
                 if (hasReleaseKey) {
                     signingConfigs.getByName("release")
                 } else {
-                    logger.warn(
+                    println(
                         "WARNING: no release keystore (android/key.properties). This APK is " +
                             "signed with the DEBUG key and cannot update an installed release.",
                     )

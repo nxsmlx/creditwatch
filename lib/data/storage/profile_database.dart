@@ -141,4 +141,9 @@ class ProfileDatabase {
       'value': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
+
+  Future<void> removeSetting(String key) async {
+    final db = await database;
+    await db.delete('settings', where: 'key = ?', whereArgs: [key]);
+  }
 }
