@@ -1,7 +1,34 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing. Values come from android/key.properties on a local machine
+// (never committed) or from environment variables in CI. Every release must be
+// signed with the SAME key, or Android refuses to install it as an update.
+// Create the key once with scripts/create_release_keystore.sh.
+val keystoreProperties =
+    Properties().apply {
+        val file = rootProject.file("key.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+
+fun signingValue(
+    property: String,
+    env: String,
+): String? = (keystoreProperties.getProperty(property) ?: System.getenv(env))?.takeIf { it.isNotBlank() }
+
+val releaseStorePath = signingValue("storeFile", "CREDITWATCH_KEYSTORE_PATH")
+val hasReleaseKey = releaseStorePath != null && rootProject.file(releaseStorePath).exists()
+
+if (!hasReleaseKey && System.getenv("CREDITWATCH_REQUIRE_RELEASE_KEY") == "true") {
+    throw GradleException(
+        "CREDITWATCH_REQUIRE_RELEASE_KEY is set but no release keystore was found. " +
+            "Set CREDITWATCH_KEYSTORE_PATH or android/key.properties.",
+    )
 }
 
 android {
@@ -16,25 +43,38 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Changing applicationId would make Android treat the app as a new one
+        // (no in-place updates), so it stays com.aipulse.ai_pulse.
         applicationId = "com.aipulse.ai_pulse"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath!!)
+                storePassword = signingValue("storePassword", "CREDITWATCH_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "CREDITWATCH_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "CREDITWATCH_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                if (hasReleaseKey) {
+                    signingConfigs.getByName("release")
+                } else {
+                    logger.warn(
+                        "WARNING: no release keystore (android/key.properties). This APK is " +
+                            "signed with the DEBUG key and cannot update an installed release.",
+                    )
+                    signingConfigs.getByName("debug")
+                }
         }
     }
 }
@@ -47,6 +87,8 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // FileProvider, used to hand a downloaded update APK to the system installer.
+    implementation("androidx.core:core:1.13.1")
 }
 
 flutter {

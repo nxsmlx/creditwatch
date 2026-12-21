@@ -50,3 +50,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Release signing (see scripts/create_release_keystore.sh). Never commit.
+key.properties
+*.jks
+*.keystore
+github-secrets.txt
